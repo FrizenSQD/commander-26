@@ -1,0 +1,17 @@
+# Build outputs & binaries
+build/
+release-artifacts/
+*.exe
+*.o
+*.obj
+*.pdb
+commander-26
+test_commander26
+
+# Editor & OS artifacts
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
