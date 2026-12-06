@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  linux:
+    name: Linux (g++ C++23)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compiler version
+        run: g++ --version
+
+      - name: Build & run test suite
+        run: |
+          make build
+          make test
+
+      - name: CLI smoke tests
+        run: |
+          ./build/commander-26 --version
+          ./build/commander-26 --help
+          ./build/commander-26 --fuzzy . viewer
+          ./build/commander-26 --inspect README.md --lines 10
+          ./build/commander-26 --inspect ./build/commander-26 --hex --lines 4
+
+  windows:
+    name: Windows (MinGW-w64 g++ C++23)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 MinGW-w64 C++23 toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ucrt64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Build, test, and smoke check
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+          g++ --version
+          .\build.ps1 -Release -Test
+          .\build\commander-26.exe --version
+          .\build\commander-26.exe --fuzzy . viewer
+          .\build\commander-26.exe --inspect README.md --lines 10
+          .\build\commander-26.exe --inspect .\build\commander-26.exe --hex --lines 4
