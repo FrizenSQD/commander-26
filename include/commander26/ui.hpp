@@ -90,6 +90,7 @@ struct PaneState {
     void ensure_visible(int list_height) noexcept;
     void toggle_select_current();
     std::vector<std::filesystem::path> selected_or_current_paths() const;
+    std::size_t hidden_selected_count() const noexcept;
     std::uintmax_t selected_total_bytes() const noexcept;
 };
 

@@ -433,9 +433,12 @@ void PaneState::toggle_select_current() {
 std::vector<fs::path> PaneState::selected_or_current_paths() const {
     std::vector<fs::path> paths;
     if (!selected_names.empty()) {
-        for (const auto& entry : all_entries) {
-            if (!entry.is_parent && selected_names.contains(entry.name)) {
-                paths.push_back(entry.full_path);
+        for (const std::size_t idx : visible_indices) {
+            if (idx < all_entries.size()) {
+                const auto& entry = all_entries[idx];
+                if (!entry.is_parent && selected_names.contains(entry.name)) {
+                    paths.push_back(entry.full_path);
+                }
             }
         }
         return paths;
@@ -444,6 +447,22 @@ std::vector<fs::path> PaneState::selected_or_current_paths() const {
         paths.push_back(cur->full_path);
     }
     return paths;
+}
+
+std::size_t PaneState::hidden_selected_count() const noexcept {
+    if (selected_names.empty()) {
+        return 0;
+    }
+    std::size_t visible_sel = 0;
+    for (const std::size_t idx : visible_indices) {
+        if (idx < all_entries.size()) {
+            const auto& entry = all_entries[idx];
+            if (!entry.is_parent && selected_names.contains(entry.name)) {
+                ++visible_sel;
+            }
+        }
+    }
+    return selected_names.size() > visible_sel ? (selected_names.size() - visible_sel) : 0;
 }
 
 std::uintmax_t PaneState::selected_total_bytes() const noexcept {
@@ -608,10 +627,19 @@ void CommanderApp::open_info_modal() {
 
 void CommanderApp::open_copy_prompt() {
     const auto targets = active_pane().selected_or_current_paths();
+    const std::size_t hidden_sel = active_pane().hidden_selected_count();
     if (targets.empty()) {
-        status_message_ = "Nothing selected to copy";
+        if (hidden_sel > 0) {
+            status_message_ = std::format("0 visible selected to copy ({} hidden by filter)", hidden_sel);
+        } else {
+            status_message_ = "Nothing selected to copy";
+        }
         status_is_error_ = true;
         return;
+    }
+    if (hidden_sel > 0) {
+        status_message_ = std::format("Note: {} selected item{} hidden by filter (excluded)", hidden_sel, hidden_sel == 1 ? "" : "s");
+        status_is_error_ = false;
     }
     modal_ = ModalState{};
     modal_.kind = ModalKind::PromptCopy;
@@ -622,10 +650,19 @@ void CommanderApp::open_copy_prompt() {
 
 void CommanderApp::open_move_prompt() {
     const auto targets = active_pane().selected_or_current_paths();
+    const std::size_t hidden_sel = active_pane().hidden_selected_count();
     if (targets.empty()) {
-        status_message_ = "Nothing selected to move/rename";
+        if (hidden_sel > 0) {
+            status_message_ = std::format("0 visible selected to move ({} hidden by filter)", hidden_sel);
+        } else {
+            status_message_ = "Nothing selected to move/rename";
+        }
         status_is_error_ = true;
         return;
+    }
+    if (hidden_sel > 0) {
+        status_message_ = std::format("Note: {} selected item{} hidden by filter (excluded)", hidden_sel, hidden_sel == 1 ? "" : "s");
+        status_is_error_ = false;
     }
     modal_ = ModalState{};
     modal_.kind = ModalKind::PromptMove;
@@ -648,10 +685,19 @@ void CommanderApp::open_mkdir_prompt() {
 
 void CommanderApp::open_delete_confirm() {
     const auto targets = active_pane().selected_or_current_paths();
+    const std::size_t hidden_sel = active_pane().hidden_selected_count();
     if (targets.empty()) {
-        status_message_ = "Nothing selected to delete";
+        if (hidden_sel > 0) {
+            status_message_ = std::format("0 visible selected to delete ({} hidden by filter)", hidden_sel);
+        } else {
+            status_message_ = "Nothing selected to delete";
+        }
         status_is_error_ = true;
         return;
+    }
+    if (hidden_sel > 0) {
+        status_message_ = std::format("Note: {} selected item{} hidden by filter (excluded)", hidden_sel, hidden_sel == 1 ? "" : "s");
+        status_is_error_ = false;
     }
     modal_ = ModalState{};
     modal_.kind = ModalKind::ConfirmDelete;
@@ -660,8 +706,18 @@ void CommanderApp::open_delete_confirm() {
     if (targets.size() == 1) {
         modal_.message = "Delete '" + path_to_utf8(targets[0].filename()) + "'? Press Y/Enter to confirm, N/Esc to cancel.";
     } else {
+        std::string names;
+        const std::size_t preview_count = std::min<std::size_t>(targets.size(), 5);
+        for (std::size_t i = 0; i < preview_count; ++i) {
+            if (i > 0) names += ", ";
+            names += path_to_utf8(targets[i].filename());
+        }
+        if (targets.size() > preview_count) {
+            names += std::format(", +{} more", targets.size() - preview_count);
+        }
         modal_.message = std::format(
-            "Delete {} selected items? Press Y/Enter to confirm, N/Esc to cancel.", targets.size());
+            "Delete {} selected items [{}]? Press Y/Enter to confirm, N/Esc to cancel.",
+            targets.size(), names);
     }
 }
 

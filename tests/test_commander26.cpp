@@ -605,6 +605,45 @@ void test_app_interactive_workflow_state_machine() {
     CHECK(!app.handle_event(KeyEvent{KeyCode::F10}));
 }
 
+void test_filter_excludes_hidden_selection_from_delete() {
+    TempSandbox sb;
+    sb.write_text("dir/a.txt", "alpha");
+    sb.write_text("dir/b.txt", "beta");
+    sb.write_text("dir/c.txt", "gamma");
+    fs::create_directories(sb.root() / "other");
+
+    CommanderApp app(
+        sb.root() / "dir",
+        sb.root() / "other",
+        ThemeId::ClassicNC,
+        sb.root() / "bm.txt",
+        false);
+
+    // Select b.txt and c.txt using Space while moving down past .. and a.txt
+    // Ensure we select by navigating to b.txt and c.txt
+    for (std::size_t i = 0; i < app.left_pane().visible_indices.size(); ++i) {
+        const auto* cur = app.left_pane().current_entry();
+        if (cur && (cur->name == "b.txt" || cur->name == "c.txt")) {
+            CHECK(app.handle_event(KeyEvent{KeyCode::Space}));
+        } else {
+            CHECK(app.handle_event(KeyEvent{KeyCode::Down}));
+        }
+    }
+    CHECK_EQ(app.left_pane().selected_names.size(), std::size_t{2});
+
+    // Apply filter 'a' -> only a.txt is visible, b.txt and c.txt are hidden
+    CHECK(app.handle_event(KeyEvent{KeyCode::Char, U'/'}));
+    CHECK(app.handle_event(KeyEvent{KeyCode::Char, U'a'}));
+    CHECK(app.handle_event(KeyEvent{KeyCode::Enter}));
+    CHECK_EQ(app.left_pane().hidden_selected_count(), std::size_t{2});
+
+    // Pressing F8 must NOT include hidden b.txt or c.txt
+    CHECK(app.handle_event(KeyEvent{KeyCode::F8}));
+    CHECK_EQ(app.modal().kind, ModalKind::None);
+    CHECK(fs::exists(sb.root() / "dir/b.txt"));
+    CHECK(fs::exists(sb.root() / "dir/c.txt"));
+}
+
 void test_cli_inspect_text_and_hex() {
     TempSandbox sb;
     const fs::path txt = sb.write_text("hello.py", "def greet():\n    return 'hi'\n");
@@ -681,6 +720,7 @@ int main() {
         {"screen_buffer_render_80x24", test_screen_buffer_render_80x24},
         {"screen_buffer_render_120x40_and_diff_ansi", test_screen_buffer_render_120x40_and_diff_ansi},
         {"app_interactive_workflow_state_machine", test_app_interactive_workflow_state_machine},
+        {"filter_excludes_hidden_selection_from_delete", test_filter_excludes_hidden_selection_from_delete},
         {"cli_inspect_text_and_hex", test_cli_inspect_text_and_hex},
         {"cli_fuzzy_tree_and_version", test_cli_fuzzy_tree_and_version},
     };
